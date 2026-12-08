@@ -102,6 +102,11 @@ PROCESSING_MONTH <- stringr::str_extract(source_ym, "\\d{2}$")
 log_info(sprintf("Processing BMF for %s-%s", PROCESSING_YEAR, PROCESSING_MONTH))
 
 # Save raw file locally for reference
+# A fresh copy of the repo has no data/raw folder, and fwrite() does not
+# create it. Without this the run stops here, 15 seconds in (2026-12-08).
+if (!dir.exists("data/raw")) {
+  dir.create("data/raw", recursive = TRUE)
+}
 raw_output_path <- sprintf("data/raw/bmf_%s_%s.csv", PROCESSING_YEAR, PROCESSING_MONTH)
 data.table::fwrite(bmf_raw, raw_output_path)
 log_info(sprintf("Raw BMF saved to %s", raw_output_path))
