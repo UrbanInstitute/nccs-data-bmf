@@ -114,12 +114,13 @@ Or on EC2:
 bash scripts/run_master.sh
 ```
 
-Outputs land in `data/master/` and upload to `s3://nccsdata/unified/`
-(`UNIFIED_S3_PREFIX`, default stem `bmf_unified`), **superseding**
-`s3://nccsdata/master/bmf/` which stays reachable for a 90-day window
-then archives (ADR 0037; never a silent move). **The exact unified
-path/filenames are pending nccs-contracts ratification**:
-`run_master_pipeline.R` carries the proposed defaults. See
+The build writes its files to `data/master/` and sends them to three S3
+folders. `R/publish_unified_bmf.R` lists the folders and the files in each.
+If the build stops because this month's dated folder already holds a
+different build, nothing was sent. If an upload fails, call
+`publish_unified_bmf()` again with the same files.
+
+The older `s3://nccsdata/master/bmf/` was replaced under ADR 0037. See
 `docs/11-master-bmf.qmd` for the full design.
 
 ## Build the per-state Data Marts
