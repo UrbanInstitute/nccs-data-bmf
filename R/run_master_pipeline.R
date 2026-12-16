@@ -16,15 +16,11 @@
 #   data/quality/<stem>_quality_report.json
 #
 # S3 (if ENABLE_S3_UPLOAD), under UNIFIED_S3_PREFIX (default "unified/bmf/"):
-#   s3://nccsdata/unified/bmf/<stem>.parquet
-#   s3://nccsdata/unified/bmf/<stem>.csv
-#   s3://nccsdata/unified/bmf/<stem>_data_dictionary.csv
-#   s3://nccsdata/unified/bmf/_manifest.json
-#   s3://nccsdata/unified/bmf/<stem>_quality_report.json
+# the dated folder v{YYYY_MM}/, latest/ and the main folder. Which files go
+# where, and why, is in R/publish_unified_bmf.R.
 #
-# The unified path/stem are ratified by ADR 0037 §5 (amended 2026-06-30):
-# flat "unified/bmf/" + "bmf_unified" (interim; versioned subdir + latest/
-# mirror deferred to ADR 0013). The prior master/bmf/ artifact stays
+# The name and the main folder come from ADR 0037 section 5. The dated folder
+# and latest/ come from ADR 0042. The prior master/bmf/ artifact stays
 # reachable for 90 days, then archives (not deleted).
 #
 # Usage (in R):
@@ -68,9 +64,8 @@ MASTER_QUALITY_DIR   <- "data/quality"
 # move it), then moves to a retained, reachable archive at cutover
 # (~2026-09-28).
 #
-# Path layout ratified by ADR 0037 §5 (amended 2026-06-30, nccs-contracts
-# PR #51): flat "unified/bmf/" + "bmf_unified" stem, interim (no
-# {vintage}/ subdir or latest/ mirror yet — deferred to ADR 0013).
+# Path and stem ratified by ADR 0037 §5 (amended 2026-06-30, nccs-contracts
+# PR #51). R/publish_unified_bmf.R adds the ADR 0042 folders.
 # ---------------------------------------------------------------------------
 UNIFIED_S3_PREFIX    <- "unified/bmf/"
 UNIFIED_STEM         <- "bmf_unified"
@@ -106,6 +101,7 @@ source(here::here("R", "unified_bmf_org_columns.R"))            # add_nccs_org_c
 source(here::here("R", "quality", "unified_bmf_org_column_checks.R"))  # check_unified_bmf_org_columns()
 source(here::here("R", "quality", "master_post_checks.R"))
 source(here::here("R", "manifest.R"))
+source(here::here("R", "publish_unified_bmf.R"))                # publish_unified_bmf()
 source(here::here("R", "publish_lookups.R"))
 
 # ============================================================================
@@ -234,26 +230,21 @@ for (nm in names(out_paths)) {
 
 if (ENABLE_S3_UPLOAD) {
   log_phase_start("S3 UPLOAD")
-  # ADR 0037: publish the renamed Unified BMF under UNIFIED_S3_PREFIX
-  # (ratified: unified/bmf/, see the ADR 0037 block at the top of this file).
-  # The prior master/bmf/ artifact stays reachable for the 90-day window and
-  # is archived (not deleted) at MASTER_DEPRECATION_CUTOVER.
-  upload_to_s3(out_paths$parquet,
-               paste0(UNIFIED_S3_PREFIX, basename(out_paths$parquet)))
-  upload_to_s3(out_paths$csv,
-               paste0(UNIFIED_S3_PREFIX, basename(out_paths$csv)))
-  upload_to_s3(out_paths$dictionary,
-               paste0(UNIFIED_S3_PREFIX, basename(out_paths$dictionary)))
-  if (!is.null(out_paths$manifest) && file.exists(out_paths$manifest)) {
-    upload_to_s3(out_paths$manifest,
-                 paste0(UNIFIED_S3_PREFIX, basename(out_paths$manifest)))
-  }
-  upload_to_s3(quality_report_path,
-               paste0(UNIFIED_S3_PREFIX, basename(quality_report_path)))
-  if (file.exists(quality_report_html)) {
-    upload_to_s3(quality_report_html,
-                 paste0(UNIFIED_S3_PREFIX, basename(quality_report_html)))
-  }
+  # The prior master/bmf/ artifact is not touched here. It stays reachable for
+  # the 90-day window and is archived (not deleted) at
+  # MASTER_DEPRECATION_CUTOVER.
+  publish_unified_bmf(
+    build_files = list(
+      parquet             = out_paths$parquet,
+      csv                 = out_paths$csv,
+      dictionary          = out_paths$dictionary,
+      manifest            = out_paths$manifest,
+      quality_report      = quality_report_path,
+      quality_report_page = quality_report_html
+    ),
+    vintage   = MASTER_VINTAGE,
+    s3_prefix = UNIFIED_S3_PREFIX
+  )
 }
 
 # ============================================================================
