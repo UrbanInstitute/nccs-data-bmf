@@ -13,7 +13,9 @@
 # space (ADR 0042 Decision A). The other two hold every file.
 #
 # The build record is the file _manifest.json (ADR 0014). It goes up last in
-# each folder, so a folder that has one holds a complete build.
+# each folder. So a dated folder that has one holds a complete build. The other
+# two folders already have the record of the build before. If an upload to them
+# fails, they hold files of both builds until the publish is run again.
 #
 # Needs R/manifest.R, and upload_to_s3() from R/config.R.
 # ============================================================================
