@@ -28,19 +28,20 @@
 #' @param bucket S3 bucket.
 #' @param uploader Function that uploads one file and returns `TRUE` when it
 #'   worked. The tests pass their own.
-#' @param existing_manifest_reader Function that reads the build record already
-#'   on S3, or returns `NULL` when there is none. The tests pass their own.
+#' @param build_record_reader Function that reads the build record already on
+#'   S3, or returns `NULL` when there is none. The tests pass their own.
 #' @return Invisibly, the S3 keys sent, in order.
 #' @details Stops before sending anything when a required file is missing, or
-#'   when the dated folder already holds a different build. Stops at the first
-#'   upload that fails. After a failed upload, call it again with the same
-#'   files: the folders end up the same as after one clean run.
+#'   when the dated folder already holds a different build. Leaves a finished
+#'   dated folder as it is. Stops at the first upload that fails. After a
+#'   failed upload, call it again with the same files: the folders end up the
+#'   same as after one clean run.
 publish_unified_bmf <- function(build_files,
                                 vintage,
                                 s3_prefix,
                                 bucket = BMF_S3_BUCKET,
                                 uploader = upload_to_s3,
-                                existing_manifest_reader = read_existing_manifest) {
+                                build_record_reader = read_published_build_record) {
   # The page is left out when Quarto is not installed, so it is optional.
   if (!file.exists(build_files$quality_report_page)) {
     build_files$quality_report_page <- NULL
@@ -50,26 +51,57 @@ publish_unified_bmf <- function(build_files,
 
   dated_folder <- paste0(s3_prefix, "v", vintage, "/")
 
-  stop_if_dated_folder_holds_another_build(
+  dated_folder_is_finished <- is_dated_folder_finished(
     dated_folder,
     build_files$parquet,
     bucket,
-    existing_manifest_reader
+    build_record_reader
   )
-
-  dated_folder_files <- build_files[c("parquet", "dictionary", "quality_report", "manifest")]
 
   file_kinds_without_record <- setdiff(names(build_files), "manifest")
 
   all_files_record_last <- build_files[c(file_kinds_without_record, "manifest")]
 
-  dated_keys <- send_files_to_folder(dated_folder_files, dated_folder, bucket, uploader)
+  dated_keys <- character()
+
+  if (!dated_folder_is_finished) {
+    dated_folder_files <- select_dated_folder_files(build_files)
+
+    dated_keys <- send_files_to_folder(dated_folder_files, dated_folder, bucket, uploader)
+  }
 
   latest_keys <- send_files_to_folder(all_files_record_last, paste0(s3_prefix, "latest/"), bucket, uploader)
 
   main_keys <- send_files_to_folder(all_files_record_last, s3_prefix, bucket, uploader)
 
   return(invisible(c(dated_keys, latest_keys, main_keys)))
+}
+
+#' Choose the files for the dated folder, with a build record that matches them
+#'
+#' @param build_files Named list of local paths.
+#' @return Named list of local paths, the build record last.
+#' @details The build's own record also lists the CSV, which the dated folder
+#'   leaves out. So this writes a second record without it, in a temporary
+#'   folder.
+select_dated_folder_files <- function(build_files) {
+  build_record <- jsonlite::read_json(build_files$manifest)
+
+  build_record$files[[basename(build_files$csv)]] <- NULL
+
+  record_folder <- tempfile("dated_folder_record_")
+
+  dir.create(record_folder)
+
+  dated_record_path <- file.path(record_folder, "_manifest.json")
+
+  jsonlite::write_json(build_record, dated_record_path, pretty = TRUE, auto_unbox = TRUE)
+
+  dated_folder_files <- build_files[c("parquet", "dictionary", "quality_report")]
+
+  dated_folder_files$manifest <- dated_record_path
+
+  return(dated_folder_files)
 }
 
 #' Stop when a file of the build is not on disk
@@ -89,24 +121,21 @@ stop_if_file_missing <- function(build_files) {
   return(invisible(NULL))
 }
 
-#' Stop when the dated folder already holds a different build
+#' Does the dated folder already hold this whole build?
 #'
 #' @param dated_folder Key prefix of the dated folder, ending in `/`.
 #' @param parquet_path Local path of this build's parquet file.
 #' @param bucket S3 bucket.
-#' @param existing_manifest_reader Function that reads the build record on S3.
-#' @return Invisibly, `NULL`.
-#' @details Compares the parquet file's sha256 with the one in the folder's
-#'   build record. A folder without a build record was never finished, so it
-#'   may be written again.
-stop_if_dated_folder_holds_another_build <- function(dated_folder,
-                                                     parquet_path,
-                                                     bucket,
-                                                     existing_manifest_reader) {
-  published_record <- existing_manifest_reader(paste0(dated_folder, "_manifest.json"), bucket)
+#' @param build_record_reader Function that reads the build record on S3.
+#' @return `TRUE` when the folder holds this build, `FALSE` when the folder was
+#'   never finished.
+#' @details Stops when the folder holds a different build. Compares the parquet
+#'   file's sha256 with the one in the folder's build record.
+is_dated_folder_finished <- function(dated_folder, parquet_path, bucket, build_record_reader) {
+  published_record <- build_record_reader(paste0(dated_folder, "_manifest.json"), bucket)
 
   if (is.null(published_record)) {
-    return(invisible(NULL))
+    return(FALSE)
   }
 
   parquet_hash <- digest::digest(file = parquet_path, algo = "sha256")
@@ -120,7 +149,52 @@ stop_if_dated_folder_holds_another_build <- function(dated_folder,
     ))
   }
 
-  return(invisible(NULL))
+  return(TRUE)
+}
+
+#' Read the build record of a folder on S3
+#'
+#' @param s3_key S3 key of the build record.
+#' @param bucket S3 bucket.
+#' @param key_lister Function that lists the S3 keys starting with `s3_key`.
+#'   The tests pass their own.
+#' @param manifest_reader Function that reads one build record. The tests pass
+#'   their own.
+#' @return The build record as a list, or `NULL` when S3 has none.
+#' @details `read_existing_manifest()` returns `NULL` both when there is no
+#'   record and when the read failed. This function lists the key first, so a
+#'   failed read stops the publish and is not taken for an empty folder.
+read_published_build_record <- function(s3_key,
+                                        bucket,
+                                        key_lister = list_s3_keys,
+                                        manifest_reader = read_existing_manifest) {
+  keys_on_s3 <- key_lister(s3_key, bucket)
+
+  if (!s3_key %in% keys_on_s3) {
+    return(NULL)
+  }
+
+  build_record <- manifest_reader(s3_key, bucket)
+
+  if (is.null(build_record)) {
+    stop(sprintf("Could not read the build record s3://%s/%s. Nothing was sent.", bucket, s3_key))
+  }
+
+  return(build_record)
+}
+
+#' List the S3 keys that start with a given text
+#'
+#' @param key_start The start of the keys.
+#' @param bucket S3 bucket.
+#' @return The keys, or an empty character vector when there are none.
+#' @details Stops when S3 refuses the request or cannot be reached.
+list_s3_keys <- function(key_start, bucket) {
+  s3_objects <- aws.s3::get_bucket(bucket = bucket, prefix = key_start)
+
+  s3_keys <- purrr::map_chr(s3_objects, "Key")
+
+  return(unname(s3_keys))
 }
 
 #' Send files to one S3 folder, in the order given
