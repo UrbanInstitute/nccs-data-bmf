@@ -276,6 +276,13 @@ merge_unified_geocoded_results <- function(
   if ("geo_lon" %in% names(geocoded)) {
     geocoded[, geo_lon := suppressWarnings(as.numeric(geo_lon))]
   }
+
+  # An address the geocoder could not match comes back as 0, 0. Addresses
+  # carried over from an earlier run can hold the same 0, 0.
+  geocoded[, geo_lat := blank_unmatched_coordinate(geo_lat, geo_status)]
+  geocoded[, geo_lon := blank_unmatched_coordinate(geo_lon, geo_status)]
+  stop_if_zero_coordinates(geocoded$geo_lat, geocoded$geo_lon)
+
   geocoded[, geo_is_geocoded := !is.na(geo_lat) & !is.na(geo_lon)]
 
   match_n <- sum(geocoded$geo_is_geocoded)
