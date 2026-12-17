@@ -41,6 +41,49 @@ GEOCODER_COLUMN_MAP <- c(
   "Distance"   = "geo_distance"
 )
 
+# Status the geocoder gives an address it could not match. It returns the
+# coordinates 0, 0 for these, which is a point in the Atlantic Ocean.
+GEOCODER_UNMATCHED_STATUS <- "U"
+
+#' Blank the coordinate of every address the geocoder could not match
+#'
+#' @param coordinate Numeric vector: latitudes or longitudes.
+#' @param geo_status Character vector: the geocoder's status for each address.
+#' @return `coordinate`, with NA where the status is "U".
+#' @details A blank status is left alone: it is not a failed match.
+blank_unmatched_coordinate <- function(coordinate, geo_status) {
+
+  is_unmatched <- geo_status %in% GEOCODER_UNMATCHED_STATUS
+
+  return(replace(coordinate, is_unmatched, NA_real_))
+
+}
+
+#' Stop the build when an address is still placed at latitude 0, longitude 0
+#'
+#' @param geo_lat Numeric vector: latitudes, after unmatched ones are blanked.
+#' @param geo_lon Numeric vector: longitudes, after unmatched ones are blanked.
+#' @return Invisibly NULL. Stops when any address has both coordinates at 0.
+#' @details This catches a change in how the geocoder reports a failed match.
+#'   One coordinate at 0 is a real place (the equator or the prime meridian).
+stop_if_zero_coordinates <- function(geo_lat, geo_lon) {
+
+  zero_count <- sum(geo_lat == 0 & geo_lon == 0, na.rm = TRUE)
+
+  if (zero_count > 0) {
+
+    stop(sprintf(
+      "%d address(es) have latitude 0, longitude 0 without the status \"%s\". Check how the geocoder reports a failed match.",
+      zero_count,
+      GEOCODER_UNMATCHED_STATUS
+    ))
+
+  }
+
+  return(invisible(NULL))
+
+}
+
 #' Derive geo_precision from geo_addr_type
 #'
 #' @param addr_type Character vector of geocoder address types

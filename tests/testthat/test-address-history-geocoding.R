@@ -147,7 +147,8 @@ test_that("geocoder outputs are read back with renamed columns, one row per addr
   data.table::fwrite(
     data.frame(f_address = c("1 MAIN ST, SPRINGFIELD, MA 01103", "1 MAIN ST, SPRINGFIELD, MA 01103"),
                Latitude = c("", "42.10"), Longitude = c("", "-72.59"),
-               Addr_type = c("", "StreetAddress"), Score = c("", "95")),
+               Addr_type = c("", "StreetAddress"), Score = c("", "95"),
+               Status = c("", "M")),
     file.path(output_dir, "address_history_geocoder_batch_01_geocoded.csv"))
 
   geocodes <- read_address_history_geocodes(run_dir)

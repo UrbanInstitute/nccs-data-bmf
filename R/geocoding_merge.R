@@ -156,6 +156,11 @@ merge_geocoded_results <- function(year, month, s3_upload = TRUE) {
     geocoded_clean[, geo_distance := as.numeric(geo_distance)]
   }
 
+  # An address the geocoder could not match comes back as 0, 0.
+  geocoded_clean[, geo_lat := blank_unmatched_coordinate(geo_lat, geo_status)]
+  geocoded_clean[, geo_lon := blank_unmatched_coordinate(geo_lon, geo_status)]
+  stop_if_zero_coordinates(geocoded_clean$geo_lat, geocoded_clean$geo_lon)
+
   # -------------------------------------------------------------------------
   # Derive columns
   # -------------------------------------------------------------------------

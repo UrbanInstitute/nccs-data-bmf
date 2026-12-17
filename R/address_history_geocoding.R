@@ -800,8 +800,14 @@ read_address_history_geocodes <- function(geocoding_dir = ADDRESS_HISTORY_GEOCOD
       geo_score = suppressWarnings(as.numeric(geo_score)),
       dplyr::across(dplyr::where(is.character), ~ dplyr::na_if(.x, ""))
     ) |>
+    dplyr::mutate(
+      geo_lat = blank_unmatched_coordinate(geo_lat, geo_status),
+      geo_lon = blank_unmatched_coordinate(geo_lon, geo_status)
+    ) |>
     dplyr::arrange(f_address, is.na(geo_lat)) |>
     dplyr::distinct(f_address, .keep_all = TRUE)
+
+  stop_if_zero_coordinates(geocodes$geo_lat, geocodes$geo_lon)
 
   return(geocodes)
 
