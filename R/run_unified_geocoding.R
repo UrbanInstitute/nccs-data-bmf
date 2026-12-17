@@ -55,6 +55,7 @@ source(here::here("R", "quality", "post_checks.R"))         # generate_data_dict
 source(here::here("R", "manifest.R"))                        # write_manifest() (ADR 0014)
 source(here::here("R", "unified_geocoding.R"))
 source(here::here("R", "quality", "geocoding_checks.R"))
+source(here::here("R", "quality", "master_post_checks.R"))   # render_master_quality_report()
 
 if (UNIFIED_GEOCODING_MODE == "delta") {
   # Delta export (Z8): carry forward results for every address already in

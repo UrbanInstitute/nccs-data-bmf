@@ -57,11 +57,11 @@ kable(tbl, format = "html")
 
 # How to read it
 
-- Rows without coordinates are almost all rows without a usable mailing
-  address, not geocoder failures. The gap between "rows" and "rows with a
-  usable mailing address" is that group.
+- Almost all rows without coordinates have no usable mailing address. The
+  rest are addresses the geocoder could not match, mostly outside the United
+  States. Those have the status `U` in `geo_status`.
 - The geocoder returns a match score per address; the published columns
   carry the score, match type and address type so users can apply their own
-  threshold. This report counts any returned coordinate as geocoded.
+  threshold. This report counts every matched address, whatever its score.
 - For column-level completeness of the non-location columns, see the
   Unified BMF quality report; the geocoded file inherits them unchanged.
