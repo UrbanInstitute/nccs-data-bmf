@@ -336,6 +336,7 @@ merge_unified_geocoded_results <- function(
   parquet_path <- file.path(merged_dir, "bmf_unified_geocoded.parquet")
   csv_path     <- file.path(merged_dir, "bmf_unified_geocoded.csv")
   qr_path      <- file.path(merged_dir, "bmf_unified_geocoded_quality_report.json")
+  qr_html_path <- file.path(merged_dir, "bmf_unified_geocoded_quality_report.html")
   dict_path    <- file.path(merged_dir, "bmf_unified_geocoded_data_dictionary.csv")
 
   arrow::write_parquet(unified_geo, parquet_path, compression = "zstd")
@@ -359,6 +360,19 @@ merge_unified_geocoded_results <- function(
   jsonlite::write_json(quality_report, qr_path,
                        pretty = TRUE, auto_unbox = TRUE)
   log_info(sprintf("Quality report:  %s", qr_path))
+
+  # The web page version of the report. An earlier build's page is removed
+  # first, so it cannot be published as this build's.
+  unlink(qr_html_path)
+  render_master_quality_report(
+    quality_report,
+    qr_html_path,
+    template_name = "geocoded_quality_report_template.qmd"
+  )
+
+  if (s3_upload && !file.exists(qr_html_path)) {
+    stop("The quality report page was not made, so nothing was uploaded. Check that Quarto and the quarto R package are installed.")
+  }
 
   if (s3_upload) {
     vintage <- format(Sys.time(), "%Y_%m")
@@ -408,7 +422,7 @@ merge_unified_geocoded_results <- function(
     vintage_prefix <- paste0(BMF_S3_UNIFIED_GEOCODING_PREFIX, "v", vintage, "/")
     latest_prefix  <- paste0(BMF_S3_UNIFIED_GEOCODING_PREFIX, "latest/")
     upload_output_set(vintage_prefix, parquet_path)
-    upload_output_set(latest_prefix,  c(parquet_path, csv_path, qr_path, dict_path))
+    upload_output_set(latest_prefix,  c(parquet_path, csv_path, qr_path, qr_html_path, dict_path))
 
     # Flat merged/ key (pre-ADR-0042 rolling build key): deprecated alias,
     # kept live for the standard 90-day window from the first versioned

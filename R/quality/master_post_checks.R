@@ -200,14 +200,17 @@ save_master_quality_report <- function(report, path) {
 #'
 #' @param report list returned by generate_master_quality_report()
 #' @param output_path target HTML path
+#' @param template_name file name of the Quarto template in R/quality/
 #' @return Invisibly: the output path on success, NULL on failure
-render_master_quality_report <- function(report, output_path) {
+render_master_quality_report <- function(report,
+                                         output_path,
+                                         template_name = "master_quality_report_template.qmd") {
   if (!requireNamespace("quarto", quietly = TRUE)) {
     log_warn("'quarto' R package not installed — skipping HTML report")
     return(invisible(NULL))
   }
 
-  template_path <- here::here("R", "quality", "master_quality_report_template.qmd")
+  template_path <- here::here("R", "quality", template_name)
   if (!file.exists(template_path)) {
     log_warn(sprintf("Master template not found at %s — skipping HTML report",
                      template_path))
