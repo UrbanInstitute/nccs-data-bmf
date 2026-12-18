@@ -58,17 +58,30 @@ label_census_boundaries_as_wgs84 <- function(boundaries) {
 
 }
 
-#' Index of the polygon containing each point.
+#' Turn the mapping library's answer into one area per point.
 #'
-#' sf::st_within() returns, for each point, the indices of every polygon that
-#' contains it: usually one, none for a point outside every polygon, and
-#' occasionally two for a point exactly on a shared boundary. This keeps the
-#' first.
+#' sf::st_within(points, polygons) answers with a list for every point: the
+#' row numbers of the polygons that contain it. A list cannot go into a
+#' column, so this function turns each list into one row number.
+#'
+#' The polygons are the rows of a Census boundary table from tigris: one row
+#' per block, ZIP Code Tabulation Area or congressional district, holding the
+#' area's identifier and its outline. The row number is only used on the next
+#' line of the caller, to read the identifier in that row. It is never saved.
+#'
+#' Census areas do not overlap, so the list for a point has:
+#' - one row number, for nearly every point: the function returns it;
+#' - no row number, for a point outside every area (for example in water) or
+#'   exactly on a boundary line: the function returns NA;
+#' - two or more row numbers only if a Census file had overlapping areas,
+#'   which is not expected: the function returns the first, in the row order
+#'   of the Census file, and does not report it.
 #'
 #' @param hits List of integer vectors, one per point: the output of
 #'   sf::st_within(points, polygons).
 #' @return Integer vector, one per point: the row number of the containing
-#'   polygon, or NA when no polygon contains the point.
+#'   polygon in the Census boundary table, or NA when no polygon contains the
+#'   point.
 first_polygon_index <- function(hits) {
 
   first_index_or_missing <- function(polygon_indices) {
@@ -93,19 +106,24 @@ first_polygon_index <- function(hits) {
 
 }
 
-#' Index of the polygon containing each point, from the polygons' side.
+#' Turn the mapping library's answer into one area per point, when the
+#' question was asked from the areas' side.
 #'
-#' Gives the same answer as first_polygon_index(sf::st_within(points,
-#' polygons)) but starts from sf::st_contains(polygons, points), which is
-#' much faster when there are few, large polygons and millions of points
-#' (congressional districts).
+#' Returns exactly what first_polygon_index() returns for the same points and
+#' polygons; read that function for what the row number means and for the
+#' three cases. The difference is the question put to the library.
+#' sf::st_contains(polygons, points) answers with a list for every polygon:
+#' the row numbers of the points inside it. That is much faster when there
+#' are few, large polygons and millions of points (congressional districts).
+#' This function turns those lists back into one polygon row number per point.
 #'
 #' @param contains_hits List of integer vectors, one per polygon: the output
 #'   of sf::st_contains(polygons, points), the row numbers of the points each
 #'   polygon contains.
 #' @param point_count Integer: the number of points.
-#' @return Integer vector, one per point: the row number of the first polygon
-#'   containing the point, or NA when no polygon contains it.
+#' @return Integer vector, one per point: the row number of the containing
+#'   polygon in the Census boundary table, or NA when no polygon contains the
+#'   point.
 first_polygon_index_by_point <- function(contains_hits, point_count) {
 
   # One entry per (polygon, point) pair, in polygon order.
