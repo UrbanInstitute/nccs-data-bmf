@@ -66,8 +66,15 @@ label_census_boundaries_as_wgs84 <- function(boundaries) {
 #'
 #' The polygons are the rows of a Census boundary table from tigris: one row
 #' per block, ZIP Code Tabulation Area or congressional district, holding the
-#' area's identifier and its outline. The row number is only used on the next
-#' line of the caller, to read the identifier in that row. It is never saved.
+#' area's identifier and its outline.
+#'
+#' The row number is how a point gets its block, ZIP Code Tabulation Area or
+#' district. The caller reads the identifier in that row of the table and
+#' writes it to the output. For example, a point in the District of Columbia
+#' falls inside row 3,012 of the District's block table; the block code in
+#' row 3,012, such as 110010062021003, becomes the point's block_geoid_2020.
+#' The row number itself is never saved, and it means nothing in another
+#' table: row 3,012 of another state's table is a different block.
 #'
 #' Census areas do not overlap, so the list for a point has:
 #' - one row number, for nearly every point: the function returns it;
@@ -172,6 +179,8 @@ assign_blocks_for_state <- function(state_points, state_fips, tiger_year) {
 
   hits <- suppressMessages(sf::st_within(points_sf, blocks))
 
+  # The row number of the block containing each point picks that block's
+  # code out of the block table.
   block_geoids <- blocks[[geoid_column]][first_polygon_index(hits)]
 
   return(block_geoids)
@@ -195,6 +204,8 @@ assign_zcta_2020 <- function(points_sf) {
 
   hits <- suppressMessages(sf::st_within(points_sf, zcta))
 
+  # The row number of the area containing each point picks that area's
+  # code out of the table.
   zcta_codes <- zcta$ZCTA5CE20[first_polygon_index(hits)]
 
   return(zcta_codes)
@@ -231,6 +242,8 @@ assign_congressional_districts <- function(points_sf, cd_tiger_year) {
 
   district_index <- first_polygon_index_by_point(points_in_district, point_count = nrow(points_sf))
 
+  # The row number of the district containing each point picks that
+  # district's code out of the district table.
   district_for_point <- district_geoids$GEOID[district_index]
 
   return(list(
