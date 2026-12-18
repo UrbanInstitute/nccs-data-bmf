@@ -5,9 +5,8 @@
 # longitude and latitude of an address, find the census block, ZIP Code
 # Tabulation Area or congressional district whose boundary contains it. Used
 # by scripts/build_address_geo_resolved_crosswalk.R (ADR 0051, one point per
-# distinct historical address). scripts/build_census_geo_resolved_crosswalk.R
-# (ADR 0045, one point per organization) carries its own earlier copy of the
-# same steps. Needs sf and tigris; TIGER/Line boundary files are downloaded
+# distinct historical address) and scripts/build_census_geo_resolved_crosswalk.R
+# (ADR 0045, one point per organization). Needs sf and tigris; TIGER/Line boundary files are downloaded
 # through tigris and cached.
 #
 # Blocks are published one file per state, so block assignment runs state by
@@ -19,7 +18,45 @@
 # tests run in planar (flat) mode: sf_use_s2(FALSE), set by the calling
 # script. sf::st_within() uses a spatial index, so each point is tested only
 # against nearby polygons.
+#
+# The Census publishes its boundaries in NAD 83 and the geocoder returns
+# points in WGS 84. The two differ by less than 1 meter in the United States,
+# and how a conversion between them moves a vertex depends on the version of
+# the PROJ library installed. So the boundaries are not converted: they keep
+# the coordinates the Census published and are only labelled WGS 84 (see
+# label_census_boundaries_as_wgs84()). The same point then gets the same
+# block on every computer.
 # ============================================================================
+
+#' Label Census boundaries as WGS 84 without moving them.
+#'
+#' Stops when the boundaries are not in NAD 83, because only for NAD 83 is
+#' "same coordinates, new label" a difference of less than 1 meter.
+#'
+#' @param boundaries sf object of Census boundaries as tigris returns them
+#'   (NAD 83, EPSG 4269).
+#' @return The same sf object with every coordinate unchanged and its
+#'   coordinate system set to WGS 84 (EPSG 4326), the coordinate
+#'   system of the geocoder's points.
+#' @details This function does not call sf::st_transform(). Depending on the
+#'   PROJ version, that call shifts the boundaries by up to 1 meter in some
+#'   states. In the December 2026 build the shift moved 3,141 organizations
+#'   with unchanged coordinates to a neighbouring block. sf warns that
+#'   replacing a coordinate system does not move the data; the function
+#'   silences that warning because not moving the data is the intent.
+label_census_boundaries_as_wgs84 <- function(boundaries) {
+
+  is_nad83 <- sf::st_crs(boundaries) == sf::st_crs(4269)
+
+  if (!isTRUE(is_nad83)) {
+    stop("Census boundaries are not in NAD 83 (EPSG 4269), so they cannot be labelled WGS 84 without moving them.")
+  }
+
+  wgs84_boundaries <- suppressWarnings(sf::st_set_crs(boundaries, 4326))
+
+  return(wgs84_boundaries)
+
+}
 
 #' Index of the polygon containing each point.
 #'
@@ -56,6 +93,35 @@ first_polygon_index <- function(hits) {
 
 }
 
+#' Index of the polygon containing each point, from the polygons' side.
+#'
+#' Gives the same answer as first_polygon_index(sf::st_within(points,
+#' polygons)) but starts from sf::st_contains(polygons, points), which is
+#' much faster when there are few, large polygons and millions of points
+#' (congressional districts).
+#'
+#' @param contains_hits List of integer vectors, one per polygon: the output
+#'   of sf::st_contains(polygons, points), the row numbers of the points each
+#'   polygon contains.
+#' @param point_count Integer: the number of points.
+#' @return Integer vector, one per point: the row number of the first polygon
+#'   containing the point, or NA when no polygon contains it.
+first_polygon_index_by_point <- function(contains_hits, point_count) {
+
+  # One entry per (polygon, point) pair, in polygon order.
+  polygon_of_pair <- rep(seq_along(contains_hits), lengths(contains_hits))
+  point_of_pair   <- unlist(contains_hits)
+
+  # A point inside two polygons keeps the first polygon.
+  is_first_pair_of_point <- !duplicated(point_of_pair)
+
+  polygon_index <- rep(NA_integer_, point_count)
+  polygon_index[point_of_pair[is_first_pair_of_point]] <- polygon_of_pair[is_first_pair_of_point]
+
+  return(polygon_index)
+
+}
+
 #' Census block for each point of one state, under one boundary year.
 #'
 #' Downloads (or reads from the tigris cache) the state's block boundaries
@@ -76,7 +142,7 @@ assign_blocks_for_state <- function(state_points, state_fips, tiger_year) {
   geoid_column <- if (tiger_year == 2020L) "GEOID20" else "GEOID10"
 
   blocks <- tigris::blocks(state = state_fips, year = tiger_year, progress_bar = FALSE) |>
-    sf::st_transform(4326) |>
+    label_census_boundaries_as_wgs84() |>
     dplyr::select(dplyr::all_of(geoid_column))
 
   points_sf <- sf::st_as_sf(
@@ -106,7 +172,7 @@ assign_blocks_for_state <- function(state_points, state_fips, tiger_year) {
 assign_zcta_2020 <- function(points_sf) {
 
   zcta <- tigris::zctas(year = 2020L, progress_bar = FALSE) |>
-    sf::st_transform(4326) |>
+    label_census_boundaries_as_wgs84() |>
     dplyr::select(ZCTA5CE20)
 
   hits <- suppressMessages(sf::st_within(points_sf, zcta))
@@ -135,15 +201,19 @@ assign_zcta_2020 <- function(points_sf) {
 assign_congressional_districts <- function(points_sf, cd_tiger_year) {
 
   districts <- tigris::congressional_districts(year = cd_tiger_year, progress_bar = FALSE) |>
-    sf::st_transform(4326)
+    label_census_boundaries_as_wgs84()
 
   congress_session <- as.integer(unique(districts$CDSESSN)[[1]])
 
   district_geoids <- dplyr::select(districts, GEOID)
 
-  hits <- suppressMessages(sf::st_within(points_sf, district_geoids))
+  # Asked from the districts' side: about 440 large districts against
+  # millions of points is much faster this way, with the same answer.
+  points_in_district <- suppressMessages(sf::st_contains(district_geoids, points_sf))
 
-  district_for_point <- district_geoids$GEOID[first_polygon_index(hits)]
+  district_index <- first_polygon_index_by_point(points_in_district, point_count = nrow(points_sf))
+
+  district_for_point <- district_geoids$GEOID[district_index]
 
   return(list(
     district         = district_for_point,

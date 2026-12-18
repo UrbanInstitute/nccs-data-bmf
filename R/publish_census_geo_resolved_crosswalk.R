@@ -54,6 +54,7 @@ publish_census_geo_resolved_crosswalk <- function(
                         build_summary$tiger$zcta %||% 2020, build_summary$tiger$congressional_districts %||% 2024,
                         build_summary$tiger$congress_session %||% 119)),
     manifest_input_repo("R/census_geo_resolved.R"),
+    manifest_input_repo("R/census_geo_assign.R"),
     manifest_input_repo("R/ein.R")
   )
 
