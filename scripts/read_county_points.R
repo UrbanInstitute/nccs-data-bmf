@@ -6,7 +6,7 @@
 # representative geocoded points, and caches them locally so the geometry
 # build never re-hits the bucket.
 #
-# Reads:  s3://nccsdata/geocoding/bmf-master/merged/bmf_master_geocoded.parquet
+# Reads:  s3://nccsdata/geocoding/unified-bmf/latest/bmf_unified_geocoded.parquet
 # Writes: data/crosswalks/_county_points_cache.parquet
 #
 # Run (creds must be exported, e.g. aws sso login --profile thiya):
@@ -15,7 +15,7 @@
 # ============================================================================
 suppressMessages({library(arrow); library(dplyr)})
 
-src <- "s3://nccsdata/geocoding/bmf-master/merged/bmf_master_geocoded.parquet?region=us-east-1"
+src <- "s3://nccsdata/geocoding/unified-bmf/latest/bmf_unified_geocoded.parquet?region=us-east-1"
 ds  <- open_dataset(src)
 
 pts <- ds %>%

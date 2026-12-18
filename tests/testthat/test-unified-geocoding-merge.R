@@ -172,6 +172,19 @@ test_that("the report page is made from this build and sent to latest/ only", {
 
 })
 
+test_that("the merge uploads only to the current geocoded folder", {
+
+  run_dir       <- withr::local_tempdir()
+  unified_path  <- write_merge_inputs(run_dir)
+  uploaded_keys <<- character()
+
+  merge_unified_geocoded_results(unified_path, run_dir, s3_upload = TRUE)
+
+  expect_gt(length(uploaded_keys), 0)
+  expect_true(all(startsWith(uploaded_keys, "geocoding/unified-bmf/")))
+
+})
+
 test_that("nothing is uploaded when the report page cannot be made", {
 
   run_dir          <- withr::local_tempdir()

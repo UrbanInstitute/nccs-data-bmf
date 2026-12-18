@@ -331,8 +331,7 @@ merge_unified_geocoded_results <- function(
   # ---------------------------------------------------------------- write
   # ADR 0039: renamed stem bmf_master_geocoded -> bmf_unified_geocoded.
   # ADR 0042: published as v{YYYY_MM}/ (parquet only) + latest/ (full set),
-  # with the flat merged/ key and the old bmf-master/ prefix (unchanged old
-  # filenames) dual-written as deprecated aliases through their windows.
+  # and to the flat merged/ key, the older address of the newest build.
   parquet_path <- file.path(merged_dir, "bmf_unified_geocoded.parquet")
   csv_path     <- file.path(merged_dir, "bmf_unified_geocoded.csv")
   qr_path      <- file.path(merged_dir, "bmf_unified_geocoded_quality_report.json")
@@ -430,15 +429,9 @@ merge_unified_geocoded_results <- function(
     merged_prefix <- paste0(BMF_S3_UNIFIED_GEOCODING_PREFIX, "merged/")
     upload_output_set(merged_prefix, c(parquet_path, csv_path, qr_path, dict_path))
 
-    # Old path (pre-ADR-0039), 90-day deprecation window: same content,
-    # unchanged old filenames, so pinned consumers (nccsdata::nccs_read(),
-    # sector-in-brief-api) keep working unchanged. Archived (not deleted)
-    # at cutover -- see MASTER_DEPRECATION_CUTOVER in run_master_pipeline.R.
-    old_prefix <- paste0(BMF_S3_MASTER_GEOCODING_PREFIX, "merged/")
-    upload_to_s3(parquet_path, paste0(old_prefix, "bmf_master_geocoded.parquet"))
-    upload_to_s3(csv_path,     paste0(old_prefix, "bmf_master_geocoded.csv"))
-    upload_to_s3(qr_path,      paste0(old_prefix, "bmf_master_geocoded_quality_report.json"))
-    upload_to_s3(dict_path,    paste0(old_prefix, "bmf_master_geocoded_data_dictionary.csv"))
+    # The folder the file had before the rename, geocoding/bmf-master/merged/,
+    # is no longer written. Its 90 days of notice ended on 2026-09-30 (ADR 0039).
+    # Its last copy is the December 2026 build.
   }
 
   invisible(list(
