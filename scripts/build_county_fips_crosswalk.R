@@ -15,7 +15,7 @@
 #   data/crosswalks/_county_points_cache.parquet
 #     Distinct (geo_state_abbr, geo_county) + a ~1km-gridded spread of
 #     representative geocoded points, cached from
-#     s3://nccsdata/geocoding/bmf-master/merged/bmf_master_geocoded.parquet
+#     s3://nccsdata/geocoding/unified-bmf/latest/bmf_unified_geocoded.parquet
 #     (single bucket read; see scripts/read_county_points.R).
 #   tigris::counties(cb = TRUE, year = TIGER_YEAR)  [downloaded from Census]
 #

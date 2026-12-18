@@ -38,7 +38,7 @@ publish_county_fips_crosswalk <- function(
   tiger_year <- unique(df$tiger_year); tiger_year <- tiger_year[!is.na(tiger_year)][1]
 
   master_input <- list(
-    uri  = "s3://nccsdata/geocoding/bmf-master/merged/bmf_master_geocoded.parquet",
+    uri  = "s3://nccsdata/geocoding/unified-bmf/latest/bmf_unified_geocoded.parquet",
     etag = source_master_etag %||% NA_character_,
     note = sprintf("TIGER counties cb=TRUE year=%s", tiger_year))
   master_input <- master_input[!vapply(master_input,
