@@ -37,6 +37,7 @@ options(tigris_use_cache = TRUE)
 sf::sf_use_s2(FALSE)   # planar predicates are what block shapefiles expect
 
 source(here::here("R", "census_geo_resolved.R"))
+source(here::here("R", "census_geo_assign.R"))
 source(here::here("R", "ein.R"))
 
 GEOCODED_PATH     <- here::here("data", "geocoding", "unified", "merged", "bmf_unified_geocoded.parquet")
@@ -100,41 +101,10 @@ if (nzchar(STATE_SUBSET)) {
 # 2. Point-in-polygon per state and boundary vintage
 # ---------------------------------------------------------------------------
 
-# st_within() returns, for each point, the indices of the polygons containing
-# it (usually one, none for points outside every polygon). Keep the first.
-first_polygon_index <- function(hits) {
-  purrr::map_int(hits, function(indices) if (length(indices) > 0) indices[[1]] else NA_integer_)
-}
-
-assign_blocks_for_state <- function(state_pts, state_fips, tiger_year) {
-  geoid_column <- if (tiger_year == 2020L) "GEOID20" else "GEOID10"
-
-  blocks <- tigris::blocks(state = state_fips, year = tiger_year, progress_bar = FALSE) |>
-    st_transform(4326) |>
-    select(all_of(geoid_column))
-
-  pts_sf <- st_as_sf(state_pts, coords = c("geo_lon", "geo_lat"), crs = 4326, remove = FALSE)
-
-  # Which block polygon contains each point. sf uses a spatial index, so
-  # each point is tested only against the polygons near it.
-  #
-  # About the silenced message. Coordinates here are longitude and latitude,
-  # which are positions on a sphere. By default sf does spherical geometry
-  # on such data through a library called s2, and it prints "assumes that
-  # they are planar" whenever that is switched off. It is switched off at
-  # the top of this script (sf_use_s2(FALSE)) on purpose: the Census draws
-  # block boundaries as straight lines between longitude/latitude vertices
-  # and defines block membership on that flat drawing. Treating the same
-  # lines as curves on a sphere bends every edge slightly, so a point just
-  # inside a block's straight edge could land in the neighbouring block.
-  # Flat ("planar") geometry matches the data, is faster, and the county
-  # gate below checks the result. The message would otherwise print once
-  # per state and vintage and bury the useful log lines.
-  hits <- suppressMessages(st_within(pts_sf, blocks))
-
-  blocks[[geoid_column]][first_polygon_index(hits)]
-}
-
+# The containment steps are in R/census_geo_assign.R. The Census draws block
+# boundaries as straight lines between longitude and latitude vertices, so
+# they run in flat ("planar") mode, set at the top of this script; the county
+# gate below checks the result.
 block_2020 <- rep(NA_character_, nrow(points))
 block_2010 <- rep(NA_character_, nrow(points))
 
@@ -166,31 +136,21 @@ pts_sf <- st_as_sf(points, coords = c("geo_lon", "geo_lat"), crs = 4326, remove 
 
 log_line("ZCTA 2020 (national)")
 
-zcta <- tigris::zctas(year = TIGER_YEAR_2020, progress_bar = FALSE) |>
-  st_transform(4326) |>
-  select(ZCTA5CE20)
+points$zcta_2020 <- assign_zcta_2020(pts_sf)
 
-zcta_hits        <- suppressMessages(st_within(pts_sf, zcta))
-points$zcta_2020 <- zcta$ZCTA5CE20[first_polygon_index(zcta_hits)]
-
-rm(zcta, zcta_hits)
 invisible(gc())
 
 # --- Congressional districts -------------------------------------------------
 
 log_line("Congressional districts (TIGER %d)", CD_TIGER_YEAR)
 
-districts <- tigris::congressional_districts(year = CD_TIGER_YEAR, progress_bar = FALSE) |>
-  st_transform(4326)
+district_assignment <- assign_congressional_districts(pts_sf, CD_TIGER_YEAR)
 
 # The TIGER file says which Congress its districts belong to (119 today).
-cd_session <- unique(districts$CDSESSN)[[1]]
-districts  <- select(districts, GEOID)
+cd_session                    <- district_assignment$congress_session
+points$congressional_district <- district_assignment$district
 
-district_hits                 <- suppressMessages(st_within(pts_sf, districts))
-points$congressional_district <- districts$GEOID[first_polygon_index(district_hits)]
-
-rm(districts, district_hits, pts_sf)
+rm(district_assignment, pts_sf)
 invisible(gc())
 
 # ---------------------------------------------------------------------------
